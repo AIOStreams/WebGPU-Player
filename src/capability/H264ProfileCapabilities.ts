@@ -124,6 +124,7 @@ export type H264ProbeDecodedFrame = Readonly<{
     displayHeight: number
     displayWidth: number
     timestamp: number
+    visibleRect?: Readonly<{ x: number, y: number, width: number, height: number }> | null
     close: () => void
 }>;
 
@@ -232,8 +233,20 @@ const H264_PROBE_DEFINITIONS: Readonly<Record<H264Profile, H264ProbeDefinition>>
 });
 
 function frameMatchesRequest(frame: H264ProbeDecodedFrame, probeRequest: H264ProfileOutputProbeRequest): boolean {
-    return frame.codedHeight === probeRequest.expectedCodedHeight
-        && frame.codedWidth === probeRequest.expectedCodedWidth
+    const visibleRectangle = frame.visibleRect;
+    if (
+        visibleRectangle
+        && (
+            visibleRectangle.x !== 0
+            || visibleRectangle.y !== 0
+            || visibleRectangle.height !== probeRequest.expectedCodedHeight
+            || visibleRectangle.width !== probeRequest.expectedCodedWidth
+        )
+    ) {
+        return false;
+    }
+    return frame.codedHeight >= probeRequest.expectedCodedHeight
+        && frame.codedWidth >= probeRequest.expectedCodedWidth
         && frame.displayHeight === probeRequest.expectedDisplayHeight
         && frame.displayWidth === probeRequest.expectedDisplayWidth
         && frame.timestamp === probeRequest.expectedTimestamp;

@@ -381,6 +381,62 @@ describe('createH264ProfileOutputProbe', () => {
         expect(decoderClose).toHaveBeenCalledOnce();
     });
 
+    it('accepts decoder-padded coded dimensions when visibleRect and display size match', async () => {
+        const frameClose = vi.fn();
+        const decoderClose = vi.fn();
+        const outputProbe = createH264ProfileOutputProbe({
+            createDecoder: (callbacks: H264ProbeDecoderCallbacks): H264ProbeDecoder => ({
+                close: decoderClose,
+                configure: vi.fn(),
+                decode: (): void => callbacks.output({
+                    close: frameClose,
+                    codedHeight: 18,
+                    codedWidth: 16,
+                    displayHeight: 16,
+                    displayWidth: 16,
+                    timestamp: 0,
+                    visibleRect: { x: 0, y: 0, width: 16, height: 16 }
+                }),
+                flush: async (): Promise<void> => undefined
+            }),
+            createEncodedKeyFrame: (): unknown => ({})
+        });
+
+        const outputMatches = await outputProbe(createOutputProbeRequest());
+
+        expect(outputMatches).toBe(true);
+        expect(frameClose).toHaveBeenCalledOnce();
+        expect(decoderClose).toHaveBeenCalledOnce();
+    });
+
+    it('rejects a padded frame whose visibleRect does not match expected dimensions', async () => {
+        const frameClose = vi.fn();
+        const decoderClose = vi.fn();
+        const outputProbe = createH264ProfileOutputProbe({
+            createDecoder: (callbacks: H264ProbeDecoderCallbacks): H264ProbeDecoder => ({
+                close: decoderClose,
+                configure: vi.fn(),
+                decode: (): void => callbacks.output({
+                    close: frameClose,
+                    codedHeight: 18,
+                    codedWidth: 16,
+                    displayHeight: 16,
+                    displayWidth: 16,
+                    timestamp: 0,
+                    visibleRect: { x: 0, y: 0, width: 16, height: 18 }
+                }),
+                flush: async (): Promise<void> => undefined
+            }),
+            createEncodedKeyFrame: (): unknown => ({})
+        });
+
+        const outputMatches = await outputProbe(createOutputProbeRequest());
+
+        expect(outputMatches).toBe(false);
+        expect(frameClose).toHaveBeenCalledOnce();
+        expect(decoderClose).toHaveBeenCalledOnce();
+    });
+
     it('verifies exact output metadata and closes mismatched frames and decoders', async () => {
         const frameClose = vi.fn();
         const decoderClose = vi.fn();
