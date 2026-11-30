@@ -17,7 +17,7 @@ Each source file's tests are at the same relative path under `test/`, and integr
 ## presentation/
 
 - `WebGPUPresenter.ts`: the GPU device and canvas; rVFC and pushed-frame submission; each route's built-in chain, planned and recorded through `passes/`; HDR and Dolby Vision authorization; device-loss recovery; the latched fallback.
-  It also holds the engine API for presentation: the host's preset of user passes, live parameter changes, the plan report, HDR output for HDR sources, the deinterlacing mode, and the black bar crop.
+  It also holds the engine API for presentation: the host's preset of user passes, live parameter changes, the plan report, HDR output for HDR sources, the deinterlacing mode, the black bar crop, and the observer each drawn picture reaches in the task that drew it.
   While a plan deinterlaces it shows the frame before the newest, tells the frame loop its lookahead, and draws held fields from history.
   While a plan holds a display-rate pass it measures the display's refresh rate from the frame loop's animation frames, takes frames one refresh ahead, and redraws from history at each tick's clock time.
   While the black bar crop is on it reads back each new frame's black bar statistics and fits the picture the detector's bars leave, rounded to a standard aspect ratio near it.
@@ -339,6 +339,11 @@ The authorization vectors are in `capability/vectors/`.
 - `GPUCanvasReadback.ts`: bounded GPU canvas pixel readback (5 s).
 - `GPUErrorScope.ts`: the validation error scope the authorizations and the canvas readback push and pop in one task around their submit (`captureValidationErrors`), and its cleanup.
 
+## embed/
+
+- `EmbeddedPlayer.ts` [main]: the engine as one served module, for a host without a media server's probe; see [Embedding the engine](embedding.md#without-a-media-server).
+- `DescribeSource.ts` [main]: a URL described as a Jellyfin media source with Mediabunny, its codec facts read from the RFC 6381 codec string and HEVC's configuration record.
+
 ## Outside src/
 
 - `test/helpers/enginePaths.ts`: the engine root and the `node_modules` location, independent of the test runner's working directory, and the folders from `tools/constants.json`.
@@ -372,6 +377,8 @@ The authorization vectors are in `capability/vectors/`.
 - `vendor/`: the FFmpeg and dcadec submodules (`update = none`), which `make -C wgpud sources` fetches.
 - `scripts/build.mjs`: assembles `bin/libraries/`, including the esbuild worker bundles, and `bin/build-info.json`.
   `scripts/library-assets.mjs` maps each served file to its source.
+- `scripts/build-embed.mjs`: bundles `src/embed/` into `bin/libraries/webgpu-player/EmbeddedPlayer.js` and copies the built decoder packages to `bin/libraries/wgpud/`.
+- `scripts/package-embed.mjs`: assembles `bin/libraries/` as the npm package `scripts/embed-package.json` describes, in `bin/package/`.
 - `scripts/pinned-releases.mjs`: installs the pinned decoder and pass releases into `bin/wgpud/` and `bin/wgpup/`, recording them in `bin/installed-releases.json`, and with `--pin` pins a release in `tools/pinned-releases.json`.
   See [Pinned releases](decoders.md#pinned-releases).
 - `scripts/decoder-packages.mjs`: builds the decoder projects into `bin/wgpud/`, or checks them against it.

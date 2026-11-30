@@ -51,6 +51,7 @@ import {
     isVideoOutputMode,
     MAX_DECODED_FRAME_CREDITS,
     MAX_DECODED_RAW_FRAME_CREDITS,
+    type ContainerSubtitleBlock,
     type CustomDecodeFailureKind,
     type CustomDecodeAudioMetadataLayout,
     type CustomDecodeAudioOutputMode,
@@ -161,6 +162,11 @@ export type CustomDecodeSessionEvent =
         type: 'audio-resynced'
     }
     | {
+        blocks: readonly ContainerSubtitleBlock[]
+        generation: number
+        type: 'subtitle-blocks'
+    }
+    | {
         audio: DecodeWorkerReadyAudioConfiguration | null
         codec: string
         generation: number
@@ -234,6 +240,8 @@ export type CustomDecodeSessionTelemetry = {
     pendingFrameCount: number
     /** The source bytes the latest run reported reading before its readiness, in steps of `SOURCE_PROGRESS_REPORT_BYTE_COUNT` */
     preparationSourceByteCount: number
+    /** Frame-pool frames that ended before the generation's start, released unpresented */
+    prerollFrameCount: number
     queuedFrameCount: number
     receivedAudioFrameCount: number
     receivedAudioSampleCount: number
@@ -385,6 +393,7 @@ function createTelemetry(): CustomDecodeSessionTelemetry {
         peakFrameCount: 0,
         pendingFrameCount: 0,
         preparationSourceByteCount: 0,
+        prerollFrameCount: 0,
         queuedFrameCount: 0,
         receivedAudioFrameCount: 0,
         receivedAudioSampleCount: 0,
@@ -675,6 +684,10 @@ function hasValidRawVideoFrameFormat(options: CustomDecodeSessionStartOptions): 
         case 'video-frame':
             return options.rawVideoFrameFormat === null;
     }
+}
+
+function getErrorMessage(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
 }
 
 function describeInvalidFrameFormat(videoOutputMode: CustomDecodeVideoOutputMode): string {
@@ -1869,6 +1882,9 @@ export default class CustomDecodeSession {
         }
 
         switch (messageValue.type) {
+            case 'subtitle-blocks':
+                this.emitEvent({ blocks: messageValue.blocks, generation: messageValue.generation, type: 'subtitle-blocks' });
+                return;
             case 'progress':
                 this.telemetry.submittedVideoPacketCount = messageValue.packetCount;
                 this.telemetry.videoProgressPhase = messageValue.phase;
@@ -2046,8 +2062,8 @@ export default class CustomDecodeSession {
         let audioBridgeResult: CustomDecodeAudioBridge | Promise<CustomDecodeAudioBridge>;
         try {
             audioBridgeResult = audioBridgeFactory(audioConfiguration);
-        } catch {
-            this.handleAudioOutputFailure(generationRecord, 'Unable to create decoded audio output');
+        } catch (error) {
+            this.handleAudioOutputFailure(generationRecord, `Unable to create decoded audio output: ${getErrorMessage(error)}`);
             return;
         }
         void Promise.resolve(audioBridgeResult).then(
@@ -2057,9 +2073,9 @@ export default class CustomDecodeSession {
                 }
                 this.completeReady(generationRecord, videoCodec, audioConfiguration, audioBridge);
             },
-            (): void => {
+            (error: unknown): void => {
                 if (this.isGenerationCurrent(generationRecord)) {
-                    this.handleAudioOutputFailure(generationRecord, 'Unable to create decoded audio output');
+                    this.handleAudioOutputFailure(generationRecord, `Unable to create decoded audio output: ${getErrorMessage(error)}`);
                 }
             }
         );
@@ -2139,6 +2155,14 @@ export default class CustomDecodeSession {
     private enqueueFramePoolFrame(generationRecord: GenerationRecord, presentationFrame: DecodedFramePoolPresentationFrame): void {
         if (!this.isGenerationCurrent(generationRecord) || (presentationFrame.videoEpoch ?? 0) !== generationRecord.videoEpoch) {
             this.telemetry.staleFrameCount += 1;
+            this.gpuVideoDecodeFeed?.releaseFrame(presentationFrame);
+            return;
+        }
+        // The GPU decoder decodes from the key packet before the start, and the frames before it would make video ready early
+        const frameEndMicroseconds = addMicroseconds(presentationFrame.mediaTimeMicroseconds, presentationFrame.durationMicroseconds);
+        if (presentationFrame.mediaTimeMicroseconds < generationRecord.startTimeMicroseconds
+            && frameEndMicroseconds <= generationRecord.startTimeMicroseconds) {
+            this.telemetry.prerollFrameCount += 1;
             this.gpuVideoDecodeFeed?.releaseFrame(presentationFrame);
             return;
         }
