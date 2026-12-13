@@ -1,0 +1,14 @@
+diff --git a/src/misc.ts b/src/misc.ts
+index 0185b673..4d1976ec 100644
+--- a/src/misc.ts
++++ b/src/misc.ts
+@@ -1227,6 +1227,9 @@ export const polyfillSymbolDispose = () => {
+ 	Symbol.asyncDispose ??= Symbol('Symbol.asyncDispose');
+ };
+ 
++// Before any class here takes Symbol.dispose as a method's key.
++polyfillSymbolDispose();
++
+ export const isNumber = (x: unknown) => {
+ 	return typeof x === 'number' && !Number.isNaN(x);
+ };
