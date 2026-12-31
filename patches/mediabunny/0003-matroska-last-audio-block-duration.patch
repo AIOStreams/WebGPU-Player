@@ -1,0 +1,16 @@
+diff --git a/src/matroska/matroska-demuxer.ts b/src/matroska/matroska-demuxer.ts
+index b003dcc..bc8bbcb 100644
+--- a/src/matroska/matroska-demuxer.ts
++++ b/src/matroska/matroska-demuxer.ts
+@@ -929,6 +929,11 @@ export class MatroskaDemuxer extends Demuxer {
+ 						} else {
+ 							// Handled by the lace resolution code
+ 						}
++					} else if (track.info?.type === 'audio' && i > 0) {
++						// The next block is in another cluster: take the previous one's duration, as audio frames
++						// are evenly spaced. A cluster with a single block of the track still gets 0.
++						const previousEntry = trackData.presentationTimestamps[i - 1]!;
++						currentBlock.duration = trackData.blocks[previousEntry.blockIndex]!.duration;
+ 					}
+ 				}
+ 			}
